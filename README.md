@@ -84,8 +84,11 @@ docker run --rm uptimer:latest hash-password 'my-secret'   # → ADMIN_PASSWORD_
 ## Разработка
 
 ```bash
-go test ./...
-go run ./cmd/uptimer        # нужны DB_DSN и ADMIN_PASSWORD
+make help        # все команды
+make env         # создать .env
+make dev         # MySQL в Docker + приложение на хосте (go run)
+make check       # gofmt, vet, тесты с -race (как в CI)
+make release     # создать тег vX.Y.Z; после git push origin vX.Y.Z CI опубликует образ в GHCR
 ```
 
 Проверка VLESS-ссылки на реальном сервере (REALITY-сервер и клиент xray нельзя поднять в одном процессе, поэтому этот тест опциональный):

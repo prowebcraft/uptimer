@@ -25,6 +25,9 @@ services:
       MYSQL_USER: uptimer
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-uptimer}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    # Published on localhost only, for `make dev` (app on the host, DB in Docker).
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-13306}:3306"
     command: ["--innodb-buffer-pool-size=64M", "--performance-schema=OFF", "--skip-log-bin"]
     volumes:
       - mysql-data:/var/lib/mysql

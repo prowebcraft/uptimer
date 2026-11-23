@@ -23,9 +23,15 @@ import (
 	"uptimer/internal/web"
 )
 
+// version is set at build time: -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "version":
+			fmt.Println(version)
+			return
 		case "hash-password": // uptimer hash-password <password>
 			if len(os.Args) != 3 {
 				fmt.Fprintln(os.Stderr, "usage: uptimer hash-password <password>")
@@ -66,6 +72,7 @@ func run() error {
 		return err
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
+	slog.Info("uptimer starting", "version", version)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
