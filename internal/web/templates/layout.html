@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{.CSRF}}">
+<title>{{.Title}} · Uptimer</title>
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<script src="{{asset "app.js"}}" defer></script>
+</head>
+<body>
+{{if .CSRF}}
+<header class="top">
+  <a class="brand" href="/"><img src="/static/favicon.svg" alt="" width="22" height="22"> Uptimer</a>
+  <nav>
+    <a href="/" class="{{if eq .Nav "monitors"}}active{{end}}">Monitors</a>
+    <a href="/notifications" class="{{if eq .Nav "notifications"}}active{{end}}">Notifications</a>
+  </nav>
+  <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="link">Logout</button></form>
+</header>
+{{end}}
+<main>
+{{with .Flash}}<div class="flash">{{.}}</div>{{end}}
+{{block "content" .}}{{end}}
+</main>
+</body>
+</html>

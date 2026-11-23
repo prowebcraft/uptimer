@@ -1,0 +1,88 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := .Data.Errors}}
+{{with .Data.M}}
+<div class="page-head"><h1>{{if .ID}}Edit monitor{{else}}New monitor{{end}}</h1></div>
+{{if $e}}<div class="error-box">Please fix the highlighted fields.</div>{{end}}
+<form method="post" action="{{if .ID}}/monitors/{{.ID}}{{else}}/monitors{{end}}" class="form" id="monitor-form">
+<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+<div class="cols">
+<div class="col">
+  <section class="card">
+    <h2>General</h2>
+    <label>Type
+      <select name="type" id="type">
+        <option value="http" {{if eq .Type "http"}}selected{{end}}>HTTP(S)</option>
+        <option value="vless" {{if eq .Type "vless"}}selected{{end}}>VLESS link (vless://, REALITY / TLS)</option>
+      </select>{{with err $e "type"}}<em>{{.}}</em>{{end}}
+    </label>
+    <label>Name<input name="name" value="{{.Name}}" required maxlength="255">{{with err $e "name"}}<em>{{.}}</em>{{end}}</label>
+    <label data-show-for="vless">VLESS link
+      <textarea name="vless_link" rows="3" placeholder="vless://uuid@host:443?type=tcp&security=reality&pbk=...&sid=...&sni=...&fp=chrome&flow=xtls-rprx-vision#name">{{.VLESSLink}}</textarea>
+      {{with err $e "vless_link"}}<em>{{.}}</em>{{end}}
+      <small>Supported: transports raw/tcp, ws, grpc, httpupgrade, xhttp; security none, tls, reality; flow xtls-rprx-vision.</small>
+    </label>
+    <label><span data-show-for="http">URL</span><span data-show-for="vless">Target URL fetched through the tunnel</span>
+      <input name="url" value="{{.URL}}" placeholder="https://example.com/health" data-vless-placeholder="{{$d.DefaultVLESSURL}}">
+      {{with err $e "url"}}<em>{{.}}</em>{{end}}
+    </label>
+    <div class="grid2">
+      <label>Check interval, s<input type="number" name="interval_sec" value="{{.IntervalSec}}" min="10" max="86400">{{with err $e "interval_sec"}}<em>{{.}}</em>{{end}}</label>
+      <label>Timeout, s<input type="number" name="timeout_sec" value="{{.TimeoutSec}}" min="1" max="300">{{with err $e "timeout_sec"}}<em>{{.}}</em>{{end}}</label>
+      <label>Retries before DOWN<input type="number" name="max_retries" value="{{.MaxRetries}}" min="0" max="50">{{with err $e "max_retries"}}<em>{{.}}</em>{{end}}</label>
+      <label>Retry interval, s<input type="number" name="retry_interval_sec" value="{{.RetryIntervalSec}}" min="10" max="86400">{{with err $e "retry_interval_sec"}}<em>{{.}}</em>{{end}}</label>
+    </div>
+    <label class="check"><input type="checkbox" name="active" {{if .Active}}checked{{end}}> Active</label>
+  </section>
+
+  <section class="card">
+    <h2>Notifications</h2>
+    {{if not $d.Notifications}}<p class="hint">No channels yet — <a href="/notifications/new">add Telegram</a>.</p>{{end}}
+    {{$ids := .NotificationIDs}}
+    {{range $d.Notifications}}
+      <label class="check"><input type="checkbox" name="notifications" value="{{.ID}}" {{if has $ids .ID}}checked{{end}}> {{.Name}} <small>({{.ChatID}})</small></label>
+    {{end}}
+    <div class="grid2">
+      <label>Cooldown between DOWN alerts, s<input type="number" name="notify_cooldown_sec" value="{{.NotifyCooldownSec}}" min="0">{{with err $e "notify_cooldown_sec"}}<em>{{.}}</em>{{end}}
+        <small>0 = no limit. Alerts suppressed during cooldown are sent when it ends if still DOWN.</small></label>
+      <label>Remind every N checks while DOWN<input type="number" name="resend_every" value="{{.ResendEvery}}" min="0">{{with err $e "resend_every"}}<em>{{.}}</em>{{end}}
+        <small>0 = off.</small></label>
+    </div>
+    <label class="check"><input type="checkbox" name="notify_on_recovery" {{if .NotifyOnRecovery}}checked{{end}}> Notify when back UP</label>
+  </section>
+</div>
+
+<div class="col">
+  <section class="card">
+    <h2>Response checks</h2>
+    <label>Accepted status codes<input name="accepted_codes" value="{{.AcceptedCodes}}" placeholder="200-299, 301, 4xx">{{with err $e "accepted_codes"}}<em>{{.}}</em>{{end}}</label>
+    <label>Keyword in body<input name="keyword" value="{{.Keyword}}" placeholder="optional">{{with err $e "keyword"}}<em>{{.}}</em>{{end}}</label>
+    <div class="inline-checks">
+      <label class="check"><input type="checkbox" name="keyword_regex" {{if .KeywordRegex}}checked{{end}}> Regular expression</label>
+      <label class="check"><input type="checkbox" name="keyword_invert" {{if .KeywordInvert}}checked{{end}}> Invert (must NOT contain)</label>
+    </div>
+    <label>Expected response headers
+      <textarea name="expect_headers" rows="3" placeholder="Content-Type contains json&#10;X-Cache equals HIT&#10;Server regex ^nginx&#10;X-Debug absent">{{$d.ExpectText}}</textarea>
+      {{with err $e "expect_headers"}}<em>{{.}}</em>{{end}}
+      <small>One per line: <code>Name operator value</code>, operators: exists, absent, equals, contains, regex.</small>
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>Request</h2>
+    <div class="grid2">
+      <label>Method<select name="method">{{$m := .Method}}{{range $d.Methods}}<option {{if eq . $m}}selected{{end}}>{{.}}</option>{{end}}</select>{{with err $e "method"}}<em>{{.}}</em>{{end}}</label>
+      <label>Max redirects<input type="number" name="max_redirects" value="{{.MaxRedirects}}" min="0" max="30">{{with err $e "max_redirects"}}<em>{{.}}</em>{{end}}</label>
+    </div>
+    <label>Request headers<textarea name="headers" rows="3" placeholder="Authorization: Bearer ...&#10;Accept: application/json">{{$d.HeadersText}}</textarea>{{with err $e "headers"}}<em>{{.}}</em>{{end}}</label>
+    <label>Request body<textarea name="body" rows="3">{{.Body}}</textarea></label>
+    <label class="check"><input type="checkbox" name="ignore_tls" {{if .IgnoreTLS}}checked{{end}}> Ignore TLS certificate errors</label>
+  </section>
+</div>
+</div>
+<div class="buttons sticky">
+  <button class="btn primary">Save</button>
+  <a class="btn" href="{{if .ID}}/monitors/{{.ID}}{{else}}/{{end}}">Cancel</a>
+</div>
+</form>
+{{end}}
+{{end}}

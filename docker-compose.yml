@@ -1,0 +1,38 @@
+services:
+  uptimer:
+    build: .
+    image: uptimer:latest
+    container_name: uptimer
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${UPTIMER_PORT:-8080}:8080"
+    mem_limit: 128m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Local MySQL for development/testing: docker compose --profile local-db up -d
+  # In production point DB_DSN to your external MySQL and run without the profile.
+  mysql:
+    image: mysql:8.4
+    profiles: ["local-db"]
+    container_name: uptimer-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: uptimer
+      MYSQL_USER: uptimer
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-uptimer}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    command: ["--innodb-buffer-pool-size=64M", "--performance-schema=OFF", "--skip-log-bin"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql-data:

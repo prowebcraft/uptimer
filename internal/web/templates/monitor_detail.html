@@ -1,0 +1,61 @@
+{{define "content"}}
+{{with .Data}}
+<div class="page-head">
+  <div>
+    <h1><span class="badge {{.Snap.Status.CSS}}">{{.Snap.Status}}</span> {{.M.Name}}</h1>
+    <div class="sub">
+      {{if eq .M.Type "vless"}}VLESS <code>{{vlessHost .M.VLESSLink}}</code> → {{.Target}}{{else}}<code>{{.M.Method}}</code> {{.M.URL}}{{end}}
+      · every {{.M.IntervalSec}}s · timeout {{.M.TimeoutSec}}s
+      {{if .Snap.DownSince.IsZero}}{{else}}· <span class="down">down for {{since .Snap.DownSince}}</span>{{end}}
+    </div>
+  </div>
+  <div class="actions">
+    <form method="post" action="/monitors/{{.M.ID}}/check" class="inline" data-fetch data-reload="2500"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn" {{if not .M.Active}}disabled{{end}}>Check now</button></form>
+    <form method="post" action="/monitors/{{.M.ID}}/toggle" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn">{{if .M.Active}}Pause{{else}}Resume{{end}}</button></form>
+    <a class="btn" href="/monitors/{{.M.ID}}/edit">Edit</a>
+    <a class="btn" href="/monitors/{{.M.ID}}/clone">Clone</a>
+    <form method="post" action="/monitors/{{.M.ID}}/delete" class="inline" data-confirm="Delete monitor {{.M.Name}} and its history?"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn danger">Delete</button></form>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="card stat"><small>Last check</small><b>{{ago .Snap.LastCheck}}</b><span>{{truncate .Snap.Message 60}}</span></div>
+  <div class="card stat"><small>Response</small><b>{{if .Snap.LatencyMs}}{{.Snap.LatencyMs}} ms{{else}}—{{end}}</b><span>avg 24h {{with index .Stats "24h"}}{{.AvgLatency}}{{end}} ms</span></div>
+  <div class="card stat"><small>Uptime 24h</small>{{with index .Stats "24h"}}<b class="{{uptimeClass .}}">{{uptime .}}</b><span>{{.Down}} failed of {{.Up}}+{{.Down}}</span>{{end}}</div>
+  <div class="card stat"><small>Uptime 7d</small>{{with index .Stats "7d"}}<b class="{{uptimeClass .}}">{{uptime .}}</b>{{end}}</div>
+  <div class="card stat"><small>Uptime 30d</small>{{with index .Stats "30d"}}<b class="{{uptimeClass .}}">{{uptime .}}</b>{{end}}</div>
+</div>
+
+<div class="card">
+  <h2>Response time, 24h</h2>
+  {{with .Chart}}
+  {{if .Empty}}<p class="hint">No data yet.</p>{{else}}
+  <svg class="chart" viewBox="0 0 {{.W}} {{.H}}" preserveAspectRatio="none" role="img" aria-label="response time chart">
+    <line x1="0" y1="10" x2="{{.W}}" y2="10" class="grid"/>
+    <line x1="0" y1="95" x2="{{.W}}" y2="95" class="grid"/>
+    {{range .Downs}}<rect x="{{.X}}" y="0" width="2" height="{{$.Data.Chart.H}}" class="downbar"/>{{end}}
+    {{range .Pendings}}<rect x="{{.X}}" y="0" width="2" height="{{$.Data.Chart.H}}" class="pendbar"/>{{end}}
+    <polyline points="{{.Line}}" class="line"/>
+  </svg>
+  <div class="chart-legend"><span>{{.From}}</span><span>max {{.MaxMs}} ms</span><span>{{.To}}</span></div>
+  {{end}}
+  {{end}}
+</div>
+
+<div class="cols">
+  <div class="col card">
+    <h2>Events</h2>
+    {{if not .Events}}<p class="hint">No status changes yet.</p>{{end}}
+    <table class="table compact">
+    {{range .Events}}<tr><td><span class="badge {{.Status.CSS}}">{{.Status}}</span></td><td class="nowrap">{{fmtTime .CreatedAt}}</td><td>{{.Message}}</td></tr>{{end}}
+    </table>
+  </div>
+  <div class="col card">
+    <h2>Latest checks</h2>
+    <table class="table compact">
+    {{range .Beats}}<tr><td><span class="dot {{.Status.CSS}}"></span></td><td class="nowrap">{{fmtTime .CreatedAt}}</td><td class="nowrap">{{.LatencyMs}} ms</td><td>{{truncate .Message 80}}</td></tr>{{end}}
+    </table>
+  </div>
+</div>
+{{end}}
+{{end}}

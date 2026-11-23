@@ -1,0 +1,30 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Telegram notifications</h1>
+  <a class="btn primary" href="/notifications/new">+ Add</a>
+</div>
+{{if not .Data}}
+<div class="card empty">No notification channels. <a href="/notifications/new">Add a Telegram bot</a>.</div>
+{{else}}
+<div class="card">
+<table class="table">
+  <thead><tr><th>Name</th><th>Chat</th><th>Bot</th><th></th><th></th></tr></thead>
+  <tbody>
+  {{range .Data}}
+  <tr>
+    <td><b>{{.Name}}</b> {{if .IsDefault}}<span class="tag">default</span>{{end}} {{if .Silent}}<span class="tag">silent</span>{{end}}</td>
+    <td><code>{{.ChatID}}</code>{{if .ThreadID}} / topic {{.ThreadID}}{{end}}</td>
+    <td><code>{{maskToken .BotToken}}</code></td>
+    <td class="actions">
+      <form method="post" action="/notifications/{{.ID}}/test" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn small">Test</button></form>
+      <a class="btn small" href="/notifications/{{.ID}}/edit">Edit</a>
+      <form method="post" action="/notifications/{{.ID}}/delete" class="inline" data-confirm="Delete notification {{.Name}}?"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn small danger">Delete</button></form>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{end}}
+<p class="hint">Create a bot with <code>@BotFather</code>, add it to a chat and get the chat id (e.g. via <code>https://api.telegram.org/bot&lt;token&gt;/getUpdates</code>). Messages are rate-limited to 1/s per chat and 25/s globally.</p>
+{{end}}

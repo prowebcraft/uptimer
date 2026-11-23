@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Monitors</h1>
+  <a class="btn primary" href="/monitors/new">+ Add monitor</a>
+</div>
+<div id="rows" data-refresh="/fragment/monitors" data-interval="10000">
+{{template "rows" .}}
+</div>
+{{end}}
+
+{{define "rows"}}
+{{with .Data}}
+<div class="summary">
+  <span class="pill up">{{.Up}} up</span>
+  <span class="pill down">{{.Down}} down</span>
+  <span class="pill pending">{{.Pending}} pending</span>
+  <span class="pill paused">{{.Paused}} paused</span>
+</div>
+{{if not .Rows}}
+<div class="card empty">No monitors yet. <a href="/monitors/new">Create the first one</a>.</div>
+{{else}}
+<div class="card list">
+{{range .Rows}}
+  <a class="row" href="/monitors/{{.M.ID}}">
+    <span class="badge {{.Snap.Status.CSS}}">{{.Snap.Status}}</span>
+    <span class="name">
+      <b>{{.M.Name}}</b>
+      <small>{{if eq .M.Type "vless"}}VLESS {{vlessHost .M.VLESSLink}}{{else}}{{truncate .M.URL 60}}{{end}}</small>
+    </span>
+    <span class="bars">{{range seq .Empty}}<i class="b empty"></i>{{end}}{{range .Bars}}<i class="b {{.Status.CSS}}" title="{{fmtTime .CreatedAt}} · {{.Status}} · {{.LatencyMs}} ms · {{.Message}}"></i>{{end}}</span>
+    <span class="metric"><small>24h</small><b class="{{uptimeClass .Up24}}">{{uptime .Up24}}</b></span>
+    <span class="metric hide-sm"><small>30d</small><b class="{{uptimeClass .Up30}}">{{uptime .Up30}}</b></span>
+    <span class="metric hide-sm"><small>ping</small><b>{{if .Snap.LatencyMs}}{{.Snap.LatencyMs}} ms{{else}}—{{end}}</b></span>
+  </a>
+{{end}}
+</div>
+{{end}}
+{{end}}
+{{end}}

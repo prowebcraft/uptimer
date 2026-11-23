@@ -1,0 +1,18 @@
+{{define "content"}}
+{{$e := .Data.Errors}}
+{{with .Data.N}}
+<div class="page-head"><h1>{{if .ID}}Edit notification{{else}}New Telegram notification{{end}}</h1></div>
+<form method="post" action="{{if .ID}}/notifications/{{.ID}}{{else}}/notifications{{end}}" class="card form">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+  <label>Name<input name="name" value="{{.Name}}" required>{{with err $e "name"}}<em>{{.}}</em>{{end}}</label>
+  <label>Bot token<input name="bot_token" {{if .ID}}placeholder="{{maskToken .BotToken}} (leave empty to keep)"{{else}}required placeholder="123456789:AAE..."{{end}} autocomplete="off">{{with err $e "bot_token"}}<em>{{.}}</em>{{end}}</label>
+  <div class="grid2">
+    <label>Chat ID<input name="chat_id" value="{{.ChatID}}" required placeholder="-1001234567890 or @channel">{{with err $e "chat_id"}}<em>{{.}}</em>{{end}}</label>
+    <label>Topic (message_thread_id)<input name="thread_id" value="{{if .ThreadID}}{{.ThreadID}}{{end}}" placeholder="optional">{{with err $e "thread_id"}}<em>{{.}}</em>{{end}}</label>
+  </div>
+  <label class="check"><input type="checkbox" name="silent" {{if .Silent}}checked{{end}}> Send silently (no sound)</label>
+  <label class="check"><input type="checkbox" name="is_default" {{if .IsDefault}}checked{{end}}> Enable by default for new monitors</label>
+  <div class="buttons"><button class="btn primary">Save</button> <a class="btn" href="/notifications">Cancel</a></div>
+</form>
+{{end}}
+{{end}}

@@ -1,0 +1,11 @@
+{{define "content"}}
+<div class="login card">
+  <h1><img src="/static/favicon.svg" alt="" width="28" height="28"> Uptimer</h1>
+  {{with .Data}}<div class="error-box">{{.}}</div>{{end}}
+  <form method="post" action="/login">
+    <label>Username<input name="username" autocomplete="username" required autofocus></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary wide">Sign in</button>
+  </form>
+</div>
+{{end}}
