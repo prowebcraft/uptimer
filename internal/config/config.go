@@ -39,7 +39,7 @@ func Load() (*Config, error) {
 		SecureCookie:        os.Getenv("SECURE_COOKIE") == "true",
 	}
 	if c.DBDSN == "" {
-		return nil, errors.New("DB_DSN is required (e.g. user:pass@tcp(mysql:3306)/uptimer)")
+		return nil, errors.New("DB_DSN is required (e.g. postgres://user:pass@host:5432/uptimer or user:pass@tcp(host:3306)/uptimer)")
 	}
 	if c.AdminPassword == "" && c.AdminPasswordHash == "" {
 		return nil, errors.New("ADMIN_PASSWORD or ADMIN_PASSWORD_HASH is required")

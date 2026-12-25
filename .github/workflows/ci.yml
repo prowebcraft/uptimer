@@ -21,6 +21,28 @@ jobs:
   test:
     name: Lint & test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_DB: uptimer
+          POSTGRES_USER: uptimer
+          POSTGRES_PASSWORD: uptimer
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U uptimer"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: uptimer
+          MYSQL_USER: uptimer
+          MYSQL_PASSWORD: uptimer
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +59,9 @@ jobs:
         run: go vet ./...
 
       - name: go test
+        env:
+          TEST_POSTGRES_DSN: postgres://uptimer:uptimer@127.0.0.1:5432/uptimer?sslmode=disable
+          TEST_MYSQL_DSN: uptimer:uptimer@tcp(127.0.0.1:3306)/uptimer
         run: go test -race -count=1 ./...
 
       - name: Build binary
@@ -52,6 +77,16 @@ jobs:
       contents: read
       packages: write
     services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_DB: uptimer
+          POSTGRES_USER: uptimer
+          POSTGRES_PASSWORD: uptimer
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U uptimer"
+          --health-interval=5s --health-timeout=5s --health-retries=30
       mysql:
         image: mysql:8.4
         env:
@@ -81,7 +116,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha
 
-      # Build the amd64 image locally and make sure it starts against a real MySQL.
+      # Build the amd64 image locally and make sure it starts against real PostgreSQL and MySQL.
       - name: Build image for smoke test
         uses: docker/build-push-action@v6
         with:
@@ -95,24 +130,32 @@ jobs:
 
       - name: Smoke test
         run: |
-          docker run -d --name uptimer --network host \
-            -e DB_DSN='uptimer:uptimer@tcp(127.0.0.1:3306)/uptimer' \
-            -e ADMIN_PASSWORD=ci-password \
-            -e SECRET_KEY=ci-secret-key \
-            uptimer:ci
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz; then echo; break; fi
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:8080/healthz
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/login)
-          test "$code" = 200
-          docker exec uptimer /uptimer healthcheck
-          docker stats --no-stream uptimer
+          smoke() {
+            name="uptimer-$1"
+            docker run -d --name "$name" --network host \
+              -e DB_DSN="$2" \
+              -e ADMIN_PASSWORD=ci-password \
+              -e SECRET_KEY=ci-secret-key \
+              uptimer:ci
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8080/healthz; then echo; break; fi
+              sleep 2
+            done
+            curl -fsS http://127.0.0.1:8080/healthz
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/login)
+            test "$code" = 200
+            docker exec "$name" /uptimer healthcheck
+            docker stats --no-stream "$name"
+            docker stop "$name"
+          }
+          smoke postgres 'postgres://uptimer:uptimer@127.0.0.1:5432/uptimer?sslmode=disable'
+          smoke mysql 'uptimer:uptimer@tcp(127.0.0.1:3306)/uptimer'
 
       - name: Smoke test logs
         if: always()
-        run: docker logs uptimer || true
+        run: |
+          docker logs uptimer-postgres || true
+          docker logs uptimer-mysql || true
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'

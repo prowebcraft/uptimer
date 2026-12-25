@@ -1,6 +1,6 @@
 # uptimer
 
-Лёгкий self-hosted аналог Uptime Kuma. Один статический Go-бинарник с серверным веб-интерфейсом и встроенным xray-core для проверки `vless://` (в т.ч. REALITY). Хранилище — внешняя MySQL, уведомления — Telegram.
+Лёгкий self-hosted аналог Uptime Kuma. Один статический Go-бинарник с серверным веб-интерфейсом и встроенным xray-core для проверки `vless://` (в т.ч. REALITY). Хранилище — внешняя PostgreSQL или MySQL, уведомления — Telegram.
 
 **Ресурсы** (замер в Docker): ~12 МиБ RAM без нагрузки, ~13,5 МиБ при 50 мониторах с интервалом 10–20 с, CPU в простое около 0%. Образ весит ~49 МБ (distroless).
 
@@ -35,7 +35,7 @@ internal/checker     HTTP-проверка, ассерты, парсер vless:/
 internal/scheduler   горутина-таймер на монитор + семафор (MAX_CONCURRENT_CHECKS),
                      машина состояний UP/DOWN/PENDING, батч-запись в БД, очистка истории
 internal/notify      Telegram Bot API, очередь с rate limit
-internal/store       MySQL, встроенные миграции
+internal/store       PostgreSQL и MySQL, встроенные миграции для каждой СУБД
 internal/web         html/template + ванильный JS (без внешних библиотек), сессии HMAC, CSRF
 ```
 
@@ -48,7 +48,7 @@ cp .env.example .env   # задайте DB_DSN, ADMIN_PASSWORD, SECRET_KEY
 docker compose up -d --build
 ```
 
-Для локальной разработки с MySQL в контейнере (DSN по умолчанию в `.env.example` указывает на неё):
+Для локальной разработки с PostgreSQL 19 в контейнере (DSN по умолчанию в `.env.example` указывает на неё):
 
 ```bash
 docker compose --profile local-db up -d --build
@@ -56,7 +56,26 @@ docker compose --profile local-db up -d --build
 
 UI: http://localhost:8080. При старте приложение само создаёт таблицы в указанной БД.
 
-Хэш пароля вместо открытого текста:
+### База данных
+
+СУБД определяется по формату `DB_DSN`:
+
+| СУБД | Пример `DB_DSN` |
+|---|---|
+| PostgreSQL (проверено на 19) | `postgres://user:pass@host:5432/uptimer?sslmode=require` |
+| MySQL 8.x (проверено на 8.4) | `user:pass@tcp(host:3306)/uptimer` |
+
+Для PostgreSQL:
+
+- база должна существовать, а у пользователя должно быть право `CREATE` на схему `public`. Проще всего сделать его владельцем базы: `CREATE DATABASE uptimer OWNER uptimer;`
+- спецсимволы в пароле кодируются по правилам URL: `@` → `%40`, `/` → `%2F`;
+- `sslmode=disable` отключает TLS, `sslmode=verify-full` проверяет сертификат и имя сервера.
+
+Существующие установки на MySQL продолжают работать без изменений. Данные между СУБД автоматически не переносятся: при смене `DB_DSN` приложение начнёт с пустой базы.
+
+### Хэш пароля
+
+Вместо открытого текста в `ADMIN_PASSWORD` можно задать bcrypt-хэш:
 
 ```bash
 docker run --rm uptimer:latest hash-password 'my-secret'   # → ADMIN_PASSWORD_HASH
@@ -66,7 +85,7 @@ docker run --rm uptimer:latest hash-password 'my-secret'   # → ADMIN_PASSWORD_
 
 | Переменная | По умолчанию | Описание |
 |---|---|---|
-| `DB_DSN` | — | `user:pass@tcp(host:3306)/db` (go-sql-driver/mysql) |
+| `DB_DSN` | — | `postgres://user:pass@host:5432/db` или `user:pass@tcp(host:3306)/db`, см. [База данных](#база-данных) |
 | `ADMIN_USER` / `ADMIN_PASSWORD` / `ADMIN_PASSWORD_HASH` | `admin` / — / — | учётная запись администратора |
 | `SECRET_KEY` | случайный | подпись сессий. Если пусто, сессии сбрасываются при рестарте |
 | `SECURE_COOKIE` | `false` | `true`, если UI отдаётся по HTTPS |
@@ -86,9 +105,17 @@ docker run --rm uptimer:latest hash-password 'my-secret'   # → ADMIN_PASSWORD_
 ```bash
 make help        # все команды
 make env         # создать .env
-make dev         # MySQL в Docker + приложение на хосте (go run)
-make check       # gofmt, vet, тесты с -race (как в CI)
+make dev         # PostgreSQL в Docker (127.0.0.1:15432) + приложение на хосте (go run)
+make psql        # консоль psql в локальной PostgreSQL
+make check       # gofmt, vet, тесты с -race
+make test-db     # тесты хранилища на локальной PostgreSQL (отдельная база uptimer_test)
 make release     # создать тег vX.Y.Z; после git push origin vX.Y.Z CI опубликует образ в GHCR
+```
+
+Тесты хранилища на своей базе (она должна быть пустой, тест удаляет за собой данные). В CI они идут на PostgreSQL 19 и MySQL 8.4:
+
+```bash
+TEST_POSTGRES_DSN='postgres://...' TEST_MYSQL_DSN='user:pass@tcp(...)/db' go test -run Integration -v ./internal/store/
 ```
 
 Проверка VLESS-ссылки на реальном сервере (REALITY-сервер и клиент xray нельзя поднять в одном процессе, поэтому этот тест опциональный):

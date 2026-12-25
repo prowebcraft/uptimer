@@ -5,11 +5,11 @@ GO ?= go
 BIN ?= bin/uptimer
 IMAGE ?= uptimer:latest
 SERVICE ?=
-MYSQL_PORT ?= 13306
-MYSQL_ROOT_PASSWORD ?= root
-# DSN for `make dev`: the app runs on the host, MySQL from the local-db profile.
-DEV_DB_DSN ?= uptimer:uptimer@tcp(127.0.0.1:$(MYSQL_PORT))/uptimer
-export MYSQL_PORT
+POSTGRES_PORT ?= 15432
+# DSN for `make dev`: the app runs on the host, PostgreSQL from the local-db profile.
+DEV_DB_DSN ?= postgres://uptimer:uptimer@127.0.0.1:$(POSTGRES_PORT)/uptimer?sslmode=disable
+TEST_DB_DSN ?= postgres://uptimer:uptimer@127.0.0.1:$(POSTGRES_PORT)/uptimer_test?sslmode=disable
+export POSTGRES_PORT
 
 # Version from git: v1.2.3 on a tag, v1.2.3-4-gabcdef otherwise, plus -dirty.
 GIT_VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -24,8 +24,8 @@ LOAD_ENV = if [ -f .env ]; then \
 		done < .env; \
 	fi
 
-.PHONY: help env deps fmt fmt-check vet test test-race check build run dev hash-password clean \
-	db-up db-down up up-local down ps logs mysql image
+.PHONY: help env deps fmt fmt-check vet test test-race test-db check build run dev hash-password clean \
+	db-up db-down up up-local down ps logs psql image
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*##"; printf "Usage: make <target> [VAR=value]\n\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -59,7 +59,12 @@ test: ## Run unit tests
 test-race: ## Run unit tests with the race detector
 	$(GO) test -race -count=1 ./...
 
-check: fmt-check vet test-race ## Everything CI checks: gofmt, vet, race tests
+test-db: db-up ## Run store integration tests on local PostgreSQL (separate database uptimer_test)
+	@$(COMPOSE) --profile local-db exec -T postgres sh -c \
+		'psql -U uptimer -d uptimer -tAc "SELECT 1 FROM pg_database WHERE datname = '"'uptimer_test'"'" | grep -q 1 || createdb -U uptimer uptimer_test'
+	TEST_POSTGRES_DSN='$(TEST_DB_DSN)' $(GO) test -race -count=1 -run Integration -v ./internal/store/
+
+check: fmt-check vet test-race ## gofmt, vet, race tests (CI also runs store tests on real databases)
 
 build: ## Build a static binary into bin/uptimer
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN) ./cmd/uptimer
@@ -68,7 +73,7 @@ run: ## Run the app on the host with settings from .env
 	@$(LOAD_ENV); \
 	$(GO) run -ldflags "$(LDFLAGS)" ./cmd/uptimer
 
-dev: db-up ## Start local MySQL in Docker and run the app on the host against it
+dev: db-up ## Start local PostgreSQL in Docker and run the app on the host against it
 	@$(LOAD_ENV); \
 	export DB_DSN='$(DEV_DB_DSN)'; \
 	export ADMIN_PASSWORD="$${ADMIN_PASSWORD:-admin}"; \
@@ -84,16 +89,16 @@ clean: ## Remove build artifacts
 
 # --- Docker ---
 
-db-up: ## Start local MySQL (profile local-db) on 127.0.0.1:MYSQL_PORT and wait for it
-	$(COMPOSE) --profile local-db up -d --wait mysql
+db-up: ## Start local PostgreSQL (profile local-db) on 127.0.0.1:POSTGRES_PORT and wait for it
+	$(COMPOSE) --profile local-db up -d --wait postgres
 
-db-down: ## Stop local MySQL, keeping its data
-	$(COMPOSE) --profile local-db stop mysql
+db-down: ## Stop local PostgreSQL, keeping its data
+	$(COMPOSE) --profile local-db stop postgres
 
 up: ## Build and start uptimer in Docker (external DB from .env)
 	$(COMPOSE) up -d --build
 
-up-local: ## Build and start uptimer together with local MySQL
+up-local: ## Build and start uptimer together with local PostgreSQL
 	$(COMPOSE) --profile local-db up -d --build
 
 down: ## Stop and remove all containers (data volume is kept)
@@ -102,11 +107,11 @@ down: ## Stop and remove all containers (data volume is kept)
 ps: ## Show container status
 	$(COMPOSE) --profile local-db ps
 
-logs: ## Follow logs, optionally SERVICE=uptimer|mysql
+logs: ## Follow logs, optionally SERVICE=uptimer|postgres
 	$(COMPOSE) --profile local-db logs -f $(SERVICE)
 
-mysql: ## Open a MySQL shell in the local mysql container
-	$(COMPOSE) --profile local-db exec mysql mysql -uroot -p"$(MYSQL_ROOT_PASSWORD)" uptimer
+psql: ## Open a psql shell in the local postgres container
+	$(COMPOSE) --profile local-db exec postgres psql -U uptimer uptimer
 
 image: ## Build the Docker image locally, IMAGE=uptimer:latest
 	docker build --build-arg VERSION=$(GIT_VERSION) -t $(IMAGE) .

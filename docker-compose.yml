@@ -13,29 +13,30 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Local MySQL for development/testing: docker compose --profile local-db up -d
-  # In production point DB_DSN to your external MySQL and run without the profile.
-  mysql:
-    image: mysql:8.4
+  # Local PostgreSQL for development/testing: docker compose --profile local-db up -d
+  # In production point DB_DSN to your external PostgreSQL or MySQL and run without the profile.
+  postgres:
+    image: postgres:19-alpine
     profiles: ["local-db"]
-    container_name: uptimer-mysql
+    container_name: uptimer-postgres
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: uptimer
-      MYSQL_USER: uptimer
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-uptimer}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      POSTGRES_DB: uptimer
+      POSTGRES_USER: uptimer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-uptimer}
     # Published on localhost only, for `make dev` (app on the host, DB in Docker).
     ports:
-      - "127.0.0.1:${MYSQL_PORT:-13306}:3306"
-    command: ["--innodb-buffer-pool-size=64M", "--performance-schema=OFF", "--skip-log-bin"]
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=20"]
+    # Since version 18 the image keeps data in a versioned subdirectory of /var/lib/postgresql.
     volumes:
-      - mysql-data:/var/lib/mysql
+      - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root}"]
-      interval: 10s
+      # Over TCP: the temporary server used during initialization listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "uptimer", "-d", "uptimer"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
 volumes:
-  mysql-data:
+  postgres-data:

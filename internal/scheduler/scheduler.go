@@ -304,7 +304,7 @@ func (s *Scheduler) exists(id int64) bool {
 	return ok
 }
 
-// writer batches heartbeats and state updates into MySQL.
+// writer batches heartbeats and state updates into the database.
 func (s *Scheduler) writer() {
 	defer s.wg.Done()
 	ticker := time.NewTicker(2 * time.Second)
